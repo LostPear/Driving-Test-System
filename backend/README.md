@@ -6,7 +6,7 @@
 
 - **Java**: JDK 1.8+
 - **Servlet**: 4.0
-- **数据库**: MySQL 5.7+
+- **数据库**: MariaDB 5.5+
 - **构建工具**: Maven
 - **JSON处理**: Jackson
 - **JWT认证**: jjwt
@@ -36,7 +36,7 @@ backend/
 
 1. **JDK**: 1.8 或更高版本
 2. **Maven**: 3.6 或更高版本
-3. **MySQL**: 5.7 或更高版本
+3. **MariaDB**: 5.5 或更高版本
 4. **Tomcat**: 9.0 或更高版本（或其他支持Servlet 4.0的服务器）
 
 ## 配置步骤
@@ -45,10 +45,10 @@ backend/
 
 #### 1.1 创建数据库
 
-执行 `database/schema.sql` 文件创建数据库和表：
+执行 `exam_db.sql` 文件创建数据库和表：
 
 ```bash
-mysql -u root -p < database/schema.sql
+mariadb -u root -p < exam_db.sql
 ```
 
 或者手动执行SQL语句：
@@ -56,18 +56,34 @@ mysql -u root -p < database/schema.sql
 ```sql
 CREATE DATABASE IF NOT EXISTS exam_db CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
 USE exam_db;
--- 然后执行schema.sql中的其他SQL语句
+-- 然后执行exam_db.sql中的其他SQL语句
 ```
 
 #### 1.2 修改数据库连接配置
 
-编辑 `src/main/java/com/exam/util/DBUtil.java`，修改以下配置：
+复制配置示例文件:
 
-```java
-private static final String DB_URL = "jdbc:mysql://localhost:3306/exam_db?useSSL=false&serverTimezone=UTC&characterEncoding=utf8";
-private static final String DB_USER = "root";        // 修改为你的数据库用户名
-private static final String DB_PASSWORD = "root";    // 修改为你的数据库密码
+```bash
+cp src/main/resources/db.properties.example src/main/resources/db.properties
 ```
+
+编辑 `src/main/resources/db.properties` 文件，修改数据库连接信息：
+
+```properties
+# 数据库连接URL
+db.url=jdbc:mariadb://localhost:3306/exam_db?useSSL=false&characterEncoding=utf8
+
+# 数据库用户名
+db.username=root
+
+# 数据库密码
+db.password=your_password
+
+# 数据库驱动类（MariaDB驱动）
+db.driver=org.mariadb.jdbc.Driver
+```
+
+配置文件已在 `.gitignore` 中，不会被提交到Git仓库，可以安全地添加个人配置信息。
 
 ### 2. Maven 构建
 
