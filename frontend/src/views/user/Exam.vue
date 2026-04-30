@@ -112,17 +112,17 @@
             :key="index"
             @click="selectExamOption(index)"
             class="p-4 border-2 rounded-lg cursor-pointer transition-all"
-            :class="examAnswers[currentIndex] === index 
-              ? 'border-primary-500 bg-primary-50' 
+            :class="getSelectedAnswer(currentQuestionId) === index
+              ? 'border-primary-500 bg-primary-50'
               : 'border-gray-200 hover:border-gray-300'"
           >
             <div class="flex items-center">
               <div
                 class="h-6 w-6 rounded-full border-2 flex items-center justify-center mr-3"
-                :class="examAnswers[currentIndex] === index ? 'border-primary-500' : 'border-gray-300'"
+                :class="getSelectedAnswer(currentQuestionId) === index ? 'border-primary-500' : 'border-gray-300'"
               >
                 <div
-                  v-if="examAnswers[currentIndex] === index"
+                  v-if="getSelectedAnswer(currentQuestionId) === index"
                   class="h-3 w-3 rounded-full bg-primary-500"
                 ></div>
               </div>
@@ -164,7 +164,7 @@
         <h3 class="font-semibold text-gray-900 mb-4">答题卡</h3>
         <div class="grid grid-cols-10 gap-2">
           <button
-            v-for="(question, index) in examQuestions"
+            v-for="(_, index) in examQuestions"
             :key="index"
             @click="jumpToQuestion(index)"
             class="h-10 w-10 rounded-lg border-2 font-medium transition-all"
@@ -209,6 +209,7 @@ const examHistory = ref([])
 let timer = null
 
 const currentExamQuestion = computed(() => examQuestions.value[currentIndex.value])
+const currentQuestionId = computed(() => currentExamQuestion.value?.id)
 const examProgress = computed(() => {
   const answered = Object.keys(examAnswers.value).length
   return (answered / examQuestions.value.length) * 100
@@ -256,10 +257,17 @@ const startExam = async () => {
   loading.value = true
   
   try {
+    if (timer) {
+      clearInterval(timer)
+    }
+
     // 获取题目，但不创建数据库记录
     const data = await createExam({ type: 'exam' })
     examQuestionIds.value = (data.questions || []).map(q => q.id)
     examQuestions.value = data.questions || []
+    examAnswers.value = {}
+    currentIndex.value = 0
+    timeRemaining.value = 45 * 60
     examStarted.value = true
     
     // 开始计时
@@ -278,7 +286,17 @@ const startExam = async () => {
 }
 
 const selectExamOption = (index) => {
-  examAnswers.value[currentIndex.value] = index
+  if (currentQuestionId.value == null) {
+    return
+  }
+  examAnswers.value[currentQuestionId.value] = index
+}
+
+const getSelectedAnswer = (questionId) => {
+  if (questionId == null) {
+    return undefined
+  }
+  return examAnswers.value[questionId]
 }
 
 const nextExamQuestion = () => {
@@ -298,7 +316,8 @@ const jumpToQuestion = (index) => {
 }
 
 const getAnswerCardClass = (index) => {
-  if (examAnswers.value[index] !== undefined) {
+  const question = examQuestions.value[index]
+  if (question && examAnswers.value[question.id] !== undefined) {
     return index === currentIndex.value
       ? 'border-primary-600 bg-primary-600 text-white'
       : 'border-primary-500 bg-primary-500 text-white'

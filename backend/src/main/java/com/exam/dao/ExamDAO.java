@@ -412,7 +412,7 @@ public class ExamDAO {
     public static int getTodayExamsCount() throws SQLException {
         Connection conn = DBUtil.getConnection();
         try {
-            String sql = "SELECT COUNT(*) as total FROM exam_records WHERE DATE(submitted_at) = CURDATE() AND submitted_at IS NOT NULL";
+            String sql = "SELECT COUNT(*) as total FROM exam_records WHERE submitted_at >= CURRENT_DATE() AND submitted_at < DATE_ADD(CURRENT_DATE(), INTERVAL 1 DAY)";
             PreparedStatement stmt = conn.prepareStatement(sql);
             ResultSet rs = stmt.executeQuery();
             if (rs.next()) {

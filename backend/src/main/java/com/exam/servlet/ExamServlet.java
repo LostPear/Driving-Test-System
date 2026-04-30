@@ -6,6 +6,7 @@ import com.exam.model.Exam;
 import com.exam.model.Question;
 import com.exam.util.AuthUtil;
 import com.exam.util.JsonUtil;
+import com.exam.util.RedisUtil;
 import javax.servlet.ServletException;
 import javax.servlet.annotation.WebServlet;
 import javax.servlet.http.HttpServlet;
@@ -201,6 +202,11 @@ public class ExamServlet extends HttpServlet {
         // 创建并提交考试记录（一次性完成）
         Exam exam = ExamDAO.submitExam(userId, questionIds, type, answers);
         if (exam != null) {
+            // 考试统计依赖exam_records，提交后清理管理员统计缓存，避免仪表盘读到旧值。
+            if ("exam".equals(type)) {
+                RedisUtil.deleteAdminStats();
+            }
+
             // 转换为前端期望的格式
             Map<String, Object> result = convertExamToResult(exam);
             out.print(JsonUtil.writeValueAsString(result));
