@@ -5,49 +5,6 @@
       <p class="text-gray-600">选择练习方式，提升您的驾照理论知识</p>
     </div>
 
-    <!-- 分类练习 -->
-    <div class="card">
-      <h2 class="text-xl font-bold text-gray-900 mb-4">分类练习</h2>
-      <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
-        <div
-          class="p-4 border-2 border-blue-200 rounded-lg hover:border-blue-500 hover:shadow-md transition-all cursor-pointer"
-          @click="startTypePractice('single')"
-        >
-          <div class="flex items-center justify-center h-16 bg-blue-100 rounded-lg mb-3">
-            <svg class="h-8 w-8 text-blue-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z" />
-            </svg>
-          </div>
-          <h3 class="text-lg font-semibold text-gray-900 mb-1">单选题</h3>
-          <p class="text-sm text-gray-600">专门练习单选题</p>
-        </div>
-        <div
-          class="p-4 border-2 border-purple-200 rounded-lg hover:border-purple-500 hover:shadow-md transition-all cursor-pointer"
-          @click="startTypePractice('multiple')"
-        >
-          <div class="flex items-center justify-center h-16 bg-purple-100 rounded-lg mb-3">
-            <svg class="h-8 w-8 text-purple-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12l2 2 4-4m5.618-4.016A11.955 11.955 0 0112 2.944a11.955 11.955 0 01-8.618 3.04A12.02 12.02 0 003 9c0 5.591 3.824 10.29 9 11.622 5.176-1.332 9-6.03 9-11.622 0-1.042-.133-2.052-.382-3.016z" />
-            </svg>
-          </div>
-          <h3 class="text-lg font-semibold text-gray-900 mb-1">多选题</h3>
-          <p class="text-sm text-gray-600">专门练习多选题</p>
-        </div>
-        <div
-          class="p-4 border-2 border-green-200 rounded-lg hover:border-green-500 hover:shadow-md transition-all cursor-pointer"
-          @click="startTypePractice('judge')"
-        >
-          <div class="flex items-center justify-center h-16 bg-green-100 rounded-lg mb-3">
-            <svg class="h-8 w-8 text-green-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8.228 9c.549-1.165 2.03-2 3.772-2 2.21 0 4 1.343 4 3 0 1.4-1.278 2.575-3.006 2.907-.542.104-.994.54-.994 1.093m0 3h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
-            </svg>
-          </div>
-          <h3 class="text-lg font-semibold text-gray-900 mb-1">判断题</h3>
-          <p class="text-sm text-gray-600">专门练习判断题</p>
-        </div>
-      </div>
-    </div>
-
     <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
       <!-- 顺序练习 -->
       <div class="card hover:shadow-lg transition-shadow cursor-pointer" @click="$router.push('/user/practice/sequential')">
@@ -84,6 +41,18 @@
       </div>
     </div>
 
+    <div class="card hover:shadow-lg transition-shadow cursor-pointer" @click="$router.push('/user/practice/history')">
+      <div class="flex items-center justify-between">
+        <div>
+          <h2 class="text-xl font-bold text-gray-900 mb-1">练习记录</h2>
+          <p class="text-gray-600">查看每次练习的答题详情与结果</p>
+        </div>
+        <svg class="h-8 w-8 text-primary-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5H7a2 2 0 00-2 2v10a2 2 0 002 2h10a2 2 0 002-2V9m-5-4h5m0 0v5m0-5L10 14" />
+        </svg>
+      </div>
+    </div>
+
     <!-- 练习统计 -->
     <div class="card">
       <h2 class="text-xl font-bold text-gray-900 mb-4">练习统计</h2>
@@ -106,6 +75,7 @@
         </div>
       </div>
     </div>
+
   </div>
 </template>
 
@@ -162,10 +132,4 @@ const loadPracticeStats = async () => {
   }
 }
 
-const startTypePractice = (type) => {
-  router.push({
-    path: '/user/practice/random',
-    query: { type }
-  })
-}
 </script>

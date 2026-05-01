@@ -8,7 +8,7 @@ public class Exam {
     private int userId;
     private String type; // 'practice' or 'exam'
     private List<Question> questions;
-    private Map<Integer, Integer> answers; // questionId -> answer
+    private Map<Integer, Object> answers; // questionId -> answer (Integer or List<Integer> for multiple)
     private Integer score;
     private boolean passed;
     private String createdAt;
@@ -29,9 +29,9 @@ public class Exam {
     public List<Question> getQuestions() { return questions; }
     public void setQuestions(List<Question> questions) { this.questions = questions; }
     
-    public Map<Integer, Integer> getAnswers() { return answers; }
-    public void setAnswers(Map<Integer, Integer> answers) { this.answers = answers; }
-    
+    public Map<Integer, Object> getAnswers() { return answers; }
+    public void setAnswers(Map<Integer, Object> answers) { this.answers = answers; }
+
     public Integer getScore() { return score; }
     public void setScore(Integer score) { this.score = score; }
     

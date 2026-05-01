@@ -6,6 +6,18 @@
         <h2 class="text-lg font-semibold text-gray-900">顺序练习</h2>
         <span class="text-sm text-gray-600">题目 {{ currentIndex + 1 }} / {{ questions.length }}</span>
       </div>
+      <div class="flex items-center gap-2 mb-3">
+        <input
+          v-model.number="jumpNumber"
+          type="number"
+          min="1"
+          :max="questions.length || 1"
+          class="input-field w-32"
+          placeholder="输入题号"
+          @keyup.enter="jumpToQuestionNumber"
+        />
+        <button class="btn-secondary" @click="jumpToQuestionNumber">跳转</button>
+      </div>
       <div class="w-full bg-gray-200 rounded-full h-2">
         <div
           class="bg-primary-600 h-2 rounded-full transition-all duration-300"
@@ -179,7 +191,7 @@
 import { ref, computed, onMounted, onBeforeUnmount } from 'vue'
 import { useRouter, onBeforeRouteLeave } from 'vue-router'
 import { useAuthStore } from '@/stores/auth'
-import { getSequentialQuestions } from '@/api/questions'
+import { getQuestions, getSequentialQuestions } from '@/api/questions'
 import { addFavorite, removeFavorite, checkFavorite } from '@/api/favorites'
 import { submitExam } from '@/api/exam'
 import { getImageUrl } from '@/api/images'
@@ -189,6 +201,7 @@ const authStore = useAuthStore()
 
 const questions = ref([])
 const currentIndex = ref(0)
+const jumpNumber = ref(1)
 const selectedOption = ref(null)
 const selectedOptions = ref([]) // 用于多选题
 const showAnswer = ref(false)
@@ -224,12 +237,41 @@ const isBookmarked = computed(() => {
 onMounted(async () => {
   await loadQuestions()
   await loadFavoriteIds()
+  // 注册 beforeunload
+  window.addEventListener('beforeunload', handleBeforeUnload)
 })
+
+// 在页面刷新或关闭时尝试保存当前选择（使用 fetch keepalive 支持携带 Authorization）
+const handleBeforeUnload = (e) => {
+  try {
+    recordCurrentSelection()
+    const questionIds = Object.keys(practiceAnswers.value).map(id => parseInt(id))
+    if (questionIds.length === 0) return
+    const payload = JSON.stringify({ questionIds, answers: practiceAnswers.value, type: 'practice' })
+    // 使用 keepalive: true 以便在卸载时仍能发送请求（注意：浏览器可能有大小限制）
+    if (navigator && window.fetch) {
+      window.fetch('/api/exams/submit/', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'Authorization': `Bearer ${authStore.token}`
+        },
+        body: payload,
+        keepalive: true
+      }).catch(() => {})
+    }
+  } catch (err) {
+    // 忽略错误
+  }
+}
 
 const loadQuestions = async () => {
   try {
-    const data = await getSequentialQuestions({ limit: 50 })
+    const countResp = await getQuestions({ page: 1, page_size: 1 })
+    const totalCount = Number(countResp.count || 0)
+    const data = await getSequentialQuestions({ offset: 0, limit: totalCount > 0 ? totalCount : 1 })
     questions.value = data.results || []
+    jumpNumber.value = questions.value.length > 0 ? 1 : 0
     practiceAnswers.value = {} // 重置答案记录
     stats.value = { answered: 0, correct: 0, wrong: 0 } // 重置统计
     isRecordSaved.value = false // 重置保存标记
@@ -266,8 +308,8 @@ const isSelected = (index) => {
 const submitAnswer = () => {
   if (currentQuestion.value?.type === 'multiple') {
     if (selectedOptions.value.length === 0) return
-    // 多选题：保存第一个选中的答案（简化处理）
-    practiceAnswers.value[currentQuestion.value.id] = selectedOptions.value[0]
+    // 多选题：保存所有选中的选项
+    practiceAnswers.value[currentQuestion.value.id] = [...selectedOptions.value]
   } else {
   if (selectedOption.value === null) return
     practiceAnswers.value[currentQuestion.value.id] = selectedOption.value
@@ -286,42 +328,72 @@ const submitAnswer = () => {
 const nextQuestion = async () => {
   if (currentIndex.value < questions.value.length - 1) {
     currentIndex.value++
+    jumpNumber.value = currentIndex.value + 1
     selectedOption.value = null
     selectedOptions.value = []
     showAnswer.value = false
   } else {
-    // 完成练习，保存记录到数据库
-    await savePracticeRecord()
-    router.push('/user/dashboard')
+    // 完成练习，保存记录并跳转结果页
+    const recordId = await savePracticeRecord()
+    if (recordId) {
+      router.push(`/user/practice/result/${recordId}`)
+    } else {
+      router.push('/user/practice')
+    }
   }
 }
 
 const savePracticeRecord = async () => {
   // 如果已经保存过，不再重复保存
   if (isRecordSaved.value) {
-    return
+    return null
   }
-  
+
+  // 在保存前先记录当前题目的选择（防止用户未点击提交就退出）
+  recordCurrentSelection()
+
   // 如果没有答案，不保存
   if (Object.keys(practiceAnswers.value).length === 0) {
-    return
+    return null
   }
-  
+
   try {
     // 只收集已提交答案的题目ID（不包括未做的题目）
     const questionIds = Object.keys(practiceAnswers.value).map(id => parseInt(id))
-    
+
     // 调用API保存练习记录
-    await submitExam(questionIds, practiceAnswers.value, 'practice')
+    const result = await submitExam(questionIds, practiceAnswers.value, 'practice')
     isRecordSaved.value = true
+    return result?.id || null
   } catch (error) {
     console.error('保存练习记录失败:', error)
     // 不阻止用户继续，静默失败
+    return null
+  }
+}
+
+// 在用户离开/卸载前，如果当前题目有选择但尚未提交，将其记录到 practiceAnswers
+const recordCurrentSelection = () => {
+  if (!currentQuestion.value) return
+  const qid = currentQuestion.value.id
+  // 如果已经记录过，则不覆盖
+  if (practiceAnswers.value[qid] !== undefined) return
+
+  if (currentQuestion.value.type === 'multiple') {
+    if (selectedOptions.value.length > 0) {
+      // 保存所有选中的选项
+      practiceAnswers.value[qid] = [...selectedOptions.value]
+    }
+  } else {
+    if (selectedOption.value !== null) {
+      practiceAnswers.value[qid] = selectedOption.value
+    }
   }
 }
 
 // 在组件卸载前保存记录
 onBeforeUnmount(async () => {
+  window.removeEventListener('beforeunload', handleBeforeUnload)
   await savePracticeRecord()
 })
 
@@ -334,10 +406,24 @@ onBeforeRouteLeave(async (to, from, next) => {
 const previousQuestion = () => {
   if (currentIndex.value > 0) {
     currentIndex.value--
+    jumpNumber.value = currentIndex.value + 1
     selectedOption.value = null
     selectedOptions.value = []
     showAnswer.value = false
   }
+}
+
+const jumpToQuestionNumber = () => {
+  if (!questions.value.length) return
+  const target = Number(jumpNumber.value)
+  if (!Number.isInteger(target) || target < 1 || target > questions.value.length) {
+    alert(`请输入 1 到 ${questions.value.length} 之间的题号`)
+    return
+  }
+  currentIndex.value = target - 1
+  selectedOption.value = null
+  selectedOptions.value = []
+  showAnswer.value = false
 }
 
 const getCorrectAnswerText = () => {
