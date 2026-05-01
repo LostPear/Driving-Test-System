@@ -112,17 +112,17 @@
             :key="index"
             @click="selectExamOption(index)"
             class="p-4 border-2 rounded-lg cursor-pointer transition-all"
-            :class="examAnswers[currentIndex] === index 
-              ? 'border-primary-500 bg-primary-50' 
+            :class="getSelectedAnswer(currentQuestionId) === index
+              ? 'border-primary-500 bg-primary-50'
               : 'border-gray-200 hover:border-gray-300'"
           >
             <div class="flex items-center">
               <div
                 class="h-6 w-6 rounded-full border-2 flex items-center justify-center mr-3"
-                :class="examAnswers[currentIndex] === index ? 'border-primary-500' : 'border-gray-300'"
+                :class="getSelectedAnswer(currentQuestionId) === index ? 'border-primary-500' : 'border-gray-300'"
               >
                 <div
-                  v-if="examAnswers[currentIndex] === index"
+                  v-if="getSelectedAnswer(currentQuestionId) === index"
                   class="h-3 w-3 rounded-full bg-primary-500"
                 ></div>
               </div>
@@ -164,7 +164,7 @@
         <h3 class="font-semibold text-gray-900 mb-4">答题卡</h3>
         <div class="grid grid-cols-10 gap-2">
           <button
-            v-for="(question, index) in examQuestions"
+            v-for="(_, index) in examQuestions"
             :key="index"
             @click="jumpToQuestion(index)"
             class="h-10 w-10 rounded-lg border-2 font-medium transition-all"
@@ -191,7 +191,7 @@
 <script setup>
 import { ref, computed, onMounted, onUnmounted, watch } from 'vue'
 import { useRouter, useRoute } from 'vue-router'
-import { createExam, submitExam, getExamHistory } from '@/api/exam'
+import { createExam, submitExam, getExamHistory, getActiveExam, saveExamProgress } from '@/api/exam'
 import { getImageUrl } from '@/api/images'
 
 const router = useRouter()
@@ -199,6 +199,7 @@ const route = useRoute()
 
 const examStarted = ref(false)
 const loading = ref(false)
+const examId = ref(null)
 const examQuestionIds = ref([]) // 存储题目ID列表
 const examQuestions = ref([])
 const examAnswers = ref({})
@@ -207,8 +208,10 @@ const timeRemaining = ref(45 * 60) // 45分钟
 const examHistory = ref([])
 
 let timer = null
+let progressTimer = null
 
 const currentExamQuestion = computed(() => examQuestions.value[currentIndex.value])
+const currentQuestionId = computed(() => currentExamQuestion.value?.id)
 const examProgress = computed(() => {
   const answered = Object.keys(examAnswers.value).length
   return (answered / examQuestions.value.length) * 100
@@ -226,6 +229,7 @@ const loadData = async () => {
 }
 
 onMounted(async () => {
+  await tryResumeExam()
   await loadData()
 })
 
@@ -239,6 +243,12 @@ watch(() => route.path, async (newPath) => {
 onUnmounted(() => {
   if (timer) {
     clearInterval(timer)
+  }
+  if (progressTimer) {
+    clearInterval(progressTimer)
+  }
+  if (examStarted.value) {
+    persistProgress(true)
   }
 })
 
@@ -256,10 +266,21 @@ const startExam = async () => {
   loading.value = true
   
   try {
-    // 获取题目，但不创建数据库记录
+    if (timer) {
+      clearInterval(timer)
+    }
+    if (progressTimer) {
+      clearInterval(progressTimer)
+    }
+
+    // 创建考试会话并获取题目
     const data = await createExam({ type: 'exam' })
+    examId.value = data.examId || null
     examQuestionIds.value = (data.questions || []).map(q => q.id)
     examQuestions.value = data.questions || []
+    examAnswers.value = {}
+    currentIndex.value = 0
+    timeRemaining.value = data.remainingSeconds || 45 * 60
     examStarted.value = true
     
     // 开始计时
@@ -269,6 +290,7 @@ const startExam = async () => {
         autoSubmitExam()
       }
     }, 1000)
+    startProgressAutoSave()
   } catch (error) {
     console.error('创建考试失败:', error)
     alert('创建考试失败，请稍后重试')
@@ -278,7 +300,18 @@ const startExam = async () => {
 }
 
 const selectExamOption = (index) => {
-  examAnswers.value[currentIndex.value] = index
+  if (currentQuestionId.value == null) {
+    return
+  }
+  examAnswers.value[currentQuestionId.value] = index
+  persistProgress()
+}
+
+const getSelectedAnswer = (questionId) => {
+  if (questionId == null) {
+    return undefined
+  }
+  return examAnswers.value[questionId]
 }
 
 const nextExamQuestion = () => {
@@ -295,10 +328,12 @@ const previousExamQuestion = () => {
 
 const jumpToQuestion = (index) => {
   currentIndex.value = index
+  persistProgress()
 }
 
 const getAnswerCardClass = (index) => {
-  if (examAnswers.value[index] !== undefined) {
+  const question = examQuestions.value[index]
+  if (question && examAnswers.value[question.id] !== undefined) {
     return index === currentIndex.value
       ? 'border-primary-600 bg-primary-600 text-white'
       : 'border-primary-500 bg-primary-500 text-white'
@@ -327,14 +362,77 @@ const submitExamNow = async () => {
   if (timer) {
     clearInterval(timer)
   }
+  if (progressTimer) {
+    clearInterval(progressTimer)
+  }
   
   try {
-    const result = await submitExam(examQuestionIds.value, examAnswers.value, 'exam')
+    const result = await submitExam(examQuestionIds.value, examAnswers.value, 'exam', examId.value)
     router.push(`/user/exam/result/${result.id}`)
   } catch (error) {
     console.error('提交失败:', error)
     alert('提交失败，请稍后重试')
     router.push('/user/dashboard')
+  }
+}
+
+const persistProgress = async (force = false) => {
+  if (!examStarted.value || !examId.value) return
+  if (!force && Object.keys(examAnswers.value).length === 0) return
+  try {
+    await saveExamProgress(examId.value, examAnswers.value)
+  } catch (error) {
+    // 进度保存失败不阻塞考试流程
+  }
+}
+
+const startProgressAutoSave = () => {
+  if (progressTimer) {
+    clearInterval(progressTimer)
+  }
+  progressTimer = setInterval(() => {
+    persistProgress()
+  }, 5000)
+}
+
+const tryResumeExam = async () => {
+  try {
+    const data = await getActiveExam()
+    if (data.forcedSubmit && data.reason === 'exit_limit' && data.resultId) {
+      alert('检测到您累计退出考试已达3次，系统已自动交卷')
+      router.push(`/user/exam/result/${data.resultId}`)
+      return
+    }
+    if (data.expired && data.resultId) {
+      alert('检测到上一场考试已超时，系统已自动交卷')
+      router.push(`/user/exam/result/${data.resultId}`)
+      return
+    }
+    if (!data.hasActiveExam) {
+      return
+    }
+    if (data.currentExitCount) {
+      alert(`您已退出考试，当前为第 ${data.currentExitCount} 次`)
+    }
+    examId.value = data.examId
+    examQuestions.value = data.questions || []
+    examQuestionIds.value = examQuestions.value.map(q => q.id)
+    examAnswers.value = data.answers || {}
+    timeRemaining.value = data.remainingSeconds || 45 * 60
+    examStarted.value = true
+
+    const firstUnansweredIndex = examQuestions.value.findIndex(q => examAnswers.value[q.id] === undefined)
+    currentIndex.value = firstUnansweredIndex >= 0 ? firstUnansweredIndex : 0
+
+    timer = setInterval(() => {
+      timeRemaining.value--
+      if (timeRemaining.value <= 0) {
+        autoSubmitExam()
+      }
+    }, 1000)
+    startProgressAutoSave()
+  } catch (error) {
+    // 忽略恢复失败，用户可直接开始新考试
   }
 }
 

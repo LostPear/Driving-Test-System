@@ -1,22 +1,16 @@
 package com.exam.dao;
 
-import com.exam.dao.QuestionDAO;
 import com.exam.dao.UserDAO;
-import com.exam.model.Question;
 import com.exam.model.User;
 import com.exam.util.DBUtil;
 import com.exam.util.RedisUtil;
-import com.fasterxml.jackson.databind.ObjectMapper;
 import java.sql.*;
 import java.util.ArrayList;
 import java.util.HashMap;
-import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
-import java.util.Set;
 
 public class UserManagementDAO {
-    private static final ObjectMapper mapper = new ObjectMapper();
     
     public static List<User> getUsers(int page, int pageSize) throws SQLException {
         Connection conn = DBUtil.getConnection();
@@ -189,104 +183,29 @@ public class UserManagementDAO {
                 stats.put("maxScore", rs.getObject("maxScore"));
             }
             
-            // 统计练习题目数（使用JSON字段）
-            sql = "SELECT questions FROM practice_records WHERE user_id = ? AND submitted_at IS NOT NULL";
-            stmt = conn.prepareStatement(sql);
-            stmt.setInt(1, id);
-            rs = stmt.executeQuery();
-            
-            Set<Integer> questionIds = new HashSet<>();
-            while (rs.next()) {
-                String questionsJson = rs.getString("questions");
-                if (questionsJson != null && !questionsJson.isEmpty()) {
-                    try {
-                        @SuppressWarnings("unchecked")
-                        List<Object> ids = mapper.readValue(questionsJson, List.class);
-                        if (ids != null) {
-                            for (Object idObj : ids) {
-                                if (idObj instanceof Number) {
-                                    questionIds.add(((Number) idObj).intValue());
-                                }
-                            }
-                        }
-                    } catch (Exception e) {
-                        // 解析失败，忽略
-                    }
-                }
-            }
-            stats.put("practiceCount", questionIds.size());
-            
-            // 统计练习详情：答对和答错题目数（使用JSON字段）
-            sql = "SELECT questions, answers FROM practice_records WHERE user_id = ? AND submitted_at IS NOT NULL AND answers IS NOT NULL AND answers != '{}'";
+            // 练习统计：从 practice_records 汇总该用户所有已提交记录（见 exam_db.sql 表结构）
+            sql = "SELECT COALESCE(SUM(COALESCE(correct_count, 0)), 0) AS sum_correct, "
+                + "COALESCE(SUM(COALESCE(wrong_count, 0)), 0) AS sum_wrong, "
+                + "COALESCE(SUM(COALESCE(total_questions, 0)), 0) AS sum_total "
+                + "FROM practice_records WHERE user_id = ? AND submitted_at IS NOT NULL";
             stmt = conn.prepareStatement(sql);
             stmt.setInt(1, id);
             rs = stmt.executeQuery();
             
             int correctCount = 0;
             int wrongCount = 0;
-            
-            while (rs.next()) {
-                String questionsJson = rs.getString("questions");
-                String answersJson = rs.getString("answers");
-                
-                if (questionsJson != null && !questionsJson.isEmpty() && 
-                    answersJson != null && !answersJson.isEmpty() && !answersJson.equals("{}")) {
-                    try {
-                        // 解析题目ID列表
-                        @SuppressWarnings("unchecked")
-                        List<Object> questionIdsObj = mapper.readValue(questionsJson, List.class);
-                        @SuppressWarnings("unchecked")
-                        Map<String, Object> answersMap = mapper.readValue(answersJson, Map.class);
-                        
-                        // 检查每个题目的答案是否正确
-                        for (Object idObj : questionIdsObj) {
-                            if (idObj instanceof Number) {
-                                int questionId = ((Number) idObj).intValue();
-                                String questionIdStr = String.valueOf(questionId);
-                                Object answerObj = answersMap.get(questionIdStr);
-                                
-                                if (answerObj != null) {
-                                    // 获取题目的正确答案
-                                    Question question = QuestionDAO.getQuestionById(questionId);
-                                    if (question != null) {
-                                        int userAnswer;
-                                        if (answerObj instanceof Number) {
-                                            userAnswer = ((Number) answerObj).intValue();
-                                        } else {
-                                            userAnswer = Integer.parseInt(answerObj.toString());
-                                        }
-                                        
-                                        boolean isCorrect = false;
-                                        if ("multiple".equals(question.getType())) {
-                                            List<Integer> correctAnswers = question.getCorrectAnswers();
-                                            if (correctAnswers != null && correctAnswers.contains(userAnswer)) {
-                                                isCorrect = true;
-                                            }
-                                        } else {
-                                            if (userAnswer == question.getCorrectAnswer()) {
-                                                isCorrect = true;
-                                            }
-                                        }
-                                        
-                                        if (isCorrect) {
-                                            correctCount++;
-                                        } else {
-                                            wrongCount++;
-                                        }
-                                    }
-                                }
-                            }
-                        }
-                    } catch (Exception e) {
-                        // 解析失败，忽略
-                    }
-                }
+            int totalQuestions = 0;
+            if (rs.next()) {
+                correctCount = rs.getInt("sum_correct");
+                wrongCount = rs.getInt("sum_wrong");
+                totalQuestions = rs.getInt("sum_total");
             }
             
             stats.put("practiceCorrect", correctCount);
             stats.put("practiceWrong", wrongCount);
+            stats.put("practiceCount", totalQuestions);
             
-            // 计算正确率
+            // 计算正确率（以答对+答错为分母；与单条记录内 total_questions = correct + wrong 一致）
             int totalAnswered = correctCount + wrongCount;
             int accuracy = 0;
             if (totalAnswered > 0) {

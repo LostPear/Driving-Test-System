@@ -230,6 +230,32 @@
           </div>
         </div>
       </div>
+
+      <!-- 答题卡 -->
+      <div class="card">
+        <h3 class="font-semibold text-gray-900 mb-4">答题卡</h3>
+        <div class="grid grid-cols-10 gap-2">
+          <button
+            v-for="(_, index) in questions"
+            :key="index"
+            @click="jumpToQuestion(index)"
+            class="h-10 w-10 rounded-lg border-2 font-medium transition-all"
+            :class="getAnswerCardClass(index)"
+          >
+            {{ index + 1 }}
+          </button>
+        </div>
+        <div class="flex items-center justify-center space-x-6 mt-4 text-sm">
+          <div class="flex items-center">
+            <div class="h-4 w-4 rounded bg-primary-500 mr-2"></div>
+            <span class="text-gray-600">已答</span>
+          </div>
+          <div class="flex items-center">
+            <div class="h-4 w-4 rounded border-2 border-gray-300 bg-white mr-2"></div>
+            <span class="text-gray-600">未答</span>
+          </div>
+        </div>
+      </div>
     </template>
   </div>
 </template>
@@ -290,10 +316,18 @@ const isBookmarked = computed(() => {
 onMounted(async () => {
   await loadFavoriteIds()
   // 检查路由参数，如果指定了类型，则自动开始练习
+  if (route.query.count) {
+    const c = parseInt(route.query.count, 10)
+    if (!Number.isNaN(c) && c > 0) {
+      settings.value.count = c
+    }
+  }
   if (route.query.type) {
     settings.value.types = [route.query.type]
     await startPractice()
   }
+  // 注册 beforeunload
+  window.addEventListener('beforeunload', handleBeforeUnload)
 })
 
 const loadFavoriteIds = async () => {
@@ -383,8 +417,8 @@ const isSelected = (index) => {
 const submitAnswer = () => {
   if (currentQuestion.value?.type === 'multiple') {
     if (selectedOptions.value.length === 0) return
-    // 多选题：保存第一个选中的答案（简化处理）
-    practiceAnswers.value[currentQuestion.value.id] = selectedOptions.value[0]
+    // 多选题：保存所有选中的选项
+    practiceAnswers.value[currentQuestion.value.id] = [...selectedOptions.value]
   } else {
   if (selectedOption.value === null) return
     practiceAnswers.value[currentQuestion.value.id] = selectedOption.value
@@ -407,38 +441,66 @@ const nextQuestion = async () => {
     selectedOptions.value = []
     showAnswer.value = false
   } else {
-    // 完成练习，保存记录到数据库
-    await savePracticeRecord()
-    router.push('/user/dashboard')
+    // 完成练习，保存记录并跳转结果页
+    const recordId = await savePracticeRecord()
+    if (recordId) {
+      router.push(`/user/practice/result/${recordId}`)
+    } else {
+      router.push('/user/practice')
+    }
   }
 }
 
 const savePracticeRecord = async () => {
   // 如果已经保存过，不再重复保存
   if (isRecordSaved.value) {
-    return
+    return null
   }
-  
+
+  // 在保存前先记录当前题目的选择（防止用户未点击提交就退出）
+  recordCurrentSelection()
+
   // 如果没有答案，不保存
   if (Object.keys(practiceAnswers.value).length === 0) {
-    return
+    return null
   }
-  
+
   try {
     // 只收集已提交答案的题目ID（不包括未做的题目）
     const questionIds = Object.keys(practiceAnswers.value).map(id => parseInt(id))
     
     // 调用API保存练习记录
-    await submitExam(questionIds, practiceAnswers.value, 'practice')
+    const result = await submitExam(questionIds, practiceAnswers.value, 'practice')
     isRecordSaved.value = true
+    return result?.id || null
   } catch (error) {
     console.error('保存练习记录失败:', error)
     // 不阻止用户继续，静默失败
+    return null
+  }
+}
+
+// 在用户离开/卸载前，如果当前题目有选择但尚未提交，将其记录到 practiceAnswers
+const recordCurrentSelection = () => {
+  if (!currentQuestion.value) return
+  const qid = currentQuestion.value.id
+  // 如果已经记录过，则不覆盖
+  if (practiceAnswers.value[qid] !== undefined) return
+
+  if (currentQuestion.value.type === 'multiple') {
+    if (selectedOptions.value.length > 0) {
+      practiceAnswers.value[qid] = [...selectedOptions.value]
+    }
+  } else {
+    if (selectedOption.value !== null) {
+      practiceAnswers.value[qid] = selectedOption.value
+    }
   }
 }
 
 // 在组件卸载前保存记录
 onBeforeUnmount(async () => {
+  window.removeEventListener('beforeunload', handleBeforeUnload)
   await savePracticeRecord()
 })
 
@@ -455,6 +517,25 @@ const previousQuestion = () => {
     selectedOptions.value = []
     showAnswer.value = false
   }
+}
+
+const jumpToQuestion = (index) => {
+  currentIndex.value = index
+  selectedOption.value = null
+  selectedOptions.value = []
+  showAnswer.value = false
+}
+
+const getAnswerCardClass = (index) => {
+  const question = questions.value[index]
+  if (question && practiceAnswers.value[question.id] !== undefined) {
+    return index === currentIndex.value
+      ? 'border-primary-600 bg-primary-600 text-white'
+      : 'border-primary-500 bg-primary-500 text-white'
+  }
+  return index === currentIndex.value
+    ? 'border-gray-400 bg-gray-100'
+    : 'border-gray-300 bg-white hover:border-gray-400'
 }
 
 const getOptionClass = (index) => {
@@ -548,6 +629,29 @@ const getTypeName = (type) => {
   if (type === 'multiple') return '多选题'
   if (type === 'judge') return '判断题'
   return type
+}
+
+// 在页面刷新或关闭时尝试保存当前选择（使用 fetch keepalive 支持携带 Authorization）
+const handleBeforeUnload = (e) => {
+  try {
+    recordCurrentSelection()
+    const questionIds = Object.keys(practiceAnswers.value).map(id => parseInt(id))
+    if (questionIds.length === 0) return
+    const payload = JSON.stringify({ questionIds, answers: practiceAnswers.value, type: 'practice' })
+    if (navigator && window.fetch) {
+      window.fetch('/api/exams/submit/', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'Authorization': `Bearer ${authStore.token}`
+        },
+        body: payload,
+        keepalive: true
+      }).catch(() => {})
+    }
+  } catch (err) {
+    // 忽略
+  }
 }
 </script>
 

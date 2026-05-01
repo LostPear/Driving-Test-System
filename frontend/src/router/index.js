@@ -47,6 +47,16 @@ const routes = [
         component: () => import('@/views/user/RandomPractice.vue')
       },
       {
+        path: 'practice/history',
+        name: 'PracticeHistory',
+        component: () => import('@/views/user/PracticeHistory.vue')
+      },
+      {
+        path: 'practice/result/:id',
+        name: 'PracticeResult',
+        component: () => import('@/views/user/PracticeResult.vue')
+      },
+      {
         path: 'exam',
         name: 'Exam',
         component: () => import('@/views/user/Exam.vue')
@@ -60,6 +70,11 @@ const routes = [
         path: 'favorites',
         name: 'Favorites',
         component: () => import('@/views/user/Favorites.vue')
+      },
+      {
+        path: 'questions',
+        name: 'UserQuestionSearch',
+        component: () => import('@/views/user/QuestionSearch.vue')
       },
       {
         path: 'profile',

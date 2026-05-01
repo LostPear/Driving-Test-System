@@ -1,7 +1,7 @@
 /*
  Navicat Premium Dump SQL
 
- Source Server         : MySQL
+ Source Server         : MySQL 5.7
  Source Server Type    : MySQL
  Source Server Version : 50744 (5.7.44)
  Source Host           : localhost:3306
@@ -11,46 +11,82 @@
  Target Server Version : 50744 (5.7.44)
  File Encoding         : 65001
 
- Date: 08/01/2026 20:03:40
+ Date: 16/01/2026 21:48:26
 */
 
 SET NAMES utf8mb4;
 SET FOREIGN_KEY_CHECKS = 0;
 
 -- ----------------------------
--- Table structure for exams
+-- Table structure for exam_record_answers
 -- ----------------------------
-DROP TABLE IF EXISTS `exams`;
-CREATE TABLE `exams`  (
+DROP TABLE IF EXISTS `exam_record_answers`;
+CREATE TABLE `exam_record_answers`  (
   `id` int(11) NOT NULL AUTO_INCREMENT,
-  `user_id` int(11) NOT NULL,
-  `type` enum('practice','exam') CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci NULL DEFAULT 'exam',
-  `questions` json NOT NULL,
-  `answers` json NULL,
-  `score` int(11) NULL DEFAULT NULL,
-  `passed` tinyint(1) NULL DEFAULT 0,
-  `created_at` datetime NULL DEFAULT CURRENT_TIMESTAMP,
-  `submitted_at` datetime NULL DEFAULT NULL,
+  `exam_record_id` int(11) NOT NULL COMMENT '考试记录ID',
+  `question_id` int(11) NOT NULL COMMENT '题目ID',
+  `user_answer` int(11) NULL DEFAULT NULL COMMENT '用户答案',
+  `is_correct` tinyint(1) NULL DEFAULT NULL COMMENT '是否正确',
+  PRIMARY KEY (`id`) USING BTREE,
+  UNIQUE INDEX `unique_exam_question_answer`(`exam_record_id`, `question_id`) USING BTREE,
+  INDEX `idx_exam_record_id`(`exam_record_id`) USING BTREE,
+  INDEX `idx_question_id`(`question_id`) USING BTREE,
+  INDEX `idx_is_correct`(`is_correct`) USING BTREE,
+  CONSTRAINT `exam_record_answers_ibfk_1` FOREIGN KEY (`exam_record_id`) REFERENCES `exam_records` (`id`) ON DELETE CASCADE ON UPDATE RESTRICT,
+  CONSTRAINT `exam_record_answers_ibfk_2` FOREIGN KEY (`question_id`) REFERENCES `questions` (`id`) ON DELETE RESTRICT ON UPDATE RESTRICT
+) ENGINE = InnoDB AUTO_INCREMENT = 1 CHARACTER SET = utf8mb4 COLLATE = utf8mb4_general_ci COMMENT = '考试记录-答案表（用于ER图和统计分析）' ROW_FORMAT = DYNAMIC;
+
+-- ----------------------------
+-- Records of exam_record_answers
+-- ----------------------------
+
+-- ----------------------------
+-- Table structure for exam_record_questions
+-- ----------------------------
+DROP TABLE IF EXISTS `exam_record_questions`;
+CREATE TABLE `exam_record_questions`  (
+  `id` int(11) NOT NULL AUTO_INCREMENT,
+  `exam_record_id` int(11) NOT NULL COMMENT '考试记录ID',
+  `question_id` int(11) NOT NULL COMMENT '题目ID',
+  `order_index` int(11) NOT NULL DEFAULT 0 COMMENT '题目在考试中的顺序',
+  PRIMARY KEY (`id`) USING BTREE,
+  UNIQUE INDEX `unique_exam_question`(`exam_record_id`, `question_id`) USING BTREE,
+  INDEX `idx_exam_record_id`(`exam_record_id`) USING BTREE,
+  INDEX `idx_question_id`(`question_id`) USING BTREE,
+  CONSTRAINT `exam_record_questions_ibfk_1` FOREIGN KEY (`exam_record_id`) REFERENCES `exam_records` (`id`) ON DELETE CASCADE ON UPDATE RESTRICT,
+  CONSTRAINT `exam_record_questions_ibfk_2` FOREIGN KEY (`question_id`) REFERENCES `questions` (`id`) ON DELETE RESTRICT ON UPDATE RESTRICT
+) ENGINE = InnoDB AUTO_INCREMENT = 1 CHARACTER SET = utf8mb4 COLLATE = utf8mb4_general_ci COMMENT = '考试记录-题目关联表（用于ER图和统计分析）' ROW_FORMAT = DYNAMIC;
+
+-- ----------------------------
+-- Records of exam_record_questions
+-- ----------------------------
+
+-- ----------------------------
+-- Table structure for exam_records
+-- ----------------------------
+DROP TABLE IF EXISTS `exam_records`;
+CREATE TABLE `exam_records`  (
+  `id` int(11) NOT NULL AUTO_INCREMENT,
+  `user_id` int(11) NOT NULL COMMENT '用户ID',
+  `questions` json NOT NULL COMMENT '题目ID列表（JSON数组，用于快速查询）',
+  `answers` json NULL COMMENT '用户答案（JSON对象，用于快速查询）',
+  `score` int(11) NULL DEFAULT NULL COMMENT '得分',
+  `total_questions` int(11) NOT NULL DEFAULT 0 COMMENT '题目总数',
+  `passed` tinyint(1) NULL DEFAULT 0 COMMENT '是否通过（90分及格）',
+  `duration_minutes` int(11) NULL DEFAULT NULL COMMENT '考试时长（分钟）',
+  `created_at` datetime NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+  `submitted_at` datetime NULL DEFAULT NULL COMMENT '提交时间',
   PRIMARY KEY (`id`) USING BTREE,
   INDEX `idx_user_id`(`user_id`) USING BTREE,
   INDEX `idx_submitted_at`(`submitted_at`) USING BTREE,
-  CONSTRAINT `exams_ibfk_1` FOREIGN KEY (`user_id`) REFERENCES `users` (`id`) ON DELETE CASCADE ON UPDATE RESTRICT
-) ENGINE = InnoDB AUTO_INCREMENT = 20 CHARACTER SET = utf8mb4 COLLATE = utf8mb4_general_ci ROW_FORMAT = Dynamic;
+  INDEX `idx_created_at`(`created_at`) USING BTREE,
+  CONSTRAINT `exam_records_ibfk_1` FOREIGN KEY (`user_id`) REFERENCES `users` (`id`) ON DELETE CASCADE ON UPDATE RESTRICT
+) ENGINE = InnoDB AUTO_INCREMENT = 2 CHARACTER SET = utf8mb4 COLLATE = utf8mb4_general_ci COMMENT = '考试记录表' ROW_FORMAT = DYNAMIC;
 
 -- ----------------------------
--- Records of exams
+-- Records of exam_records
 -- ----------------------------
-INSERT INTO `exams` VALUES (1, 2, 'exam', '[1]', '{\"0\": 3}', 0, 0, '2025-12-09 08:22:54', '2025-12-09 08:22:57');
-INSERT INTO `exams` VALUES (2, 2, 'exam', '[1]', '{}', 0, 0, '2025-12-09 08:27:50', '2025-12-09 08:28:04');
-INSERT INTO `exams` VALUES (3, 2, 'exam', '[1, 2]', '{\"0\": 1}', 0, 0, '2025-12-09 08:45:28', '2025-12-09 08:45:35');
-INSERT INTO `exams` VALUES (4, 2, 'exam', '[1, 2]', '{\"0\": 0, \"1\": 3}', 0, 0, '2025-12-09 09:07:08', '2025-12-09 09:07:11');
-INSERT INTO `exams` VALUES (5, 2, 'exam', '[2, 1]', '{\"0\": 1, \"1\": 0}', 1, 0, '2025-12-09 09:23:56', '2025-12-09 09:24:04');
-INSERT INTO `exams` VALUES (12, 3, 'practice', '[167, 9, 92, 119, 175, 125, 69, 163, 126, 42]', '{\"9\": 0, \"42\": 1, \"69\": 0, \"92\": 2, \"119\": 3, \"125\": 2, \"126\": 0, \"163\": 1, \"167\": 0, \"175\": 2}', 5, 0, '2025-12-11 02:37:03', '2025-12-11 02:37:03');
-INSERT INTO `exams` VALUES (15, 3, 'practice', '[104]', '{\"104\": 0}', 1, 1, '2025-12-11 02:48:17', '2025-12-11 02:48:17');
-INSERT INTO `exams` VALUES (16, 3, 'exam', '[96, 60, 42, 121, 158, 54, 125, 72, 172, 132, 56, 1, 99, 80, 165, 68, 114, 115, 4, 43, 113, 32, 25, 151, 169, 49, 129, 179, 53, 16, 166, 97, 116, 87, 176, 50, 67, 103, 3, 170, 90, 177, 79, 13, 126, 63, 130, 133, 153, 41, 106, 27, 107, 14, 127, 59, 120, 18, 17, 134, 21, 11, 150, 22, 71, 180, 10, 57, 84, 141, 111, 82, 156, 104, 157, 51, 144, 112, 20, 40, 45, 77, 163, 48, 75, 81, 36, 152, 89, 109, 9, 138, 181, 44, 100, 159, 149, 124, 34, 76]', '{\"0\": 0, \"99\": 2}', 0, 0, '2025-12-11 02:55:10', '2025-12-11 02:55:10');
-INSERT INTO `exams` VALUES (17, 3, 'exam', '[96, 60, 42, 121, 158, 54, 125, 72, 172, 132, 56, 1, 99, 80, 165, 68, 114, 115, 4, 43, 113, 32, 25, 151, 169, 49, 129, 179, 53, 16, 166, 97, 116, 87, 176, 50, 67, 103, 3, 170, 90, 177, 79, 13, 126, 63, 130, 133, 153, 41, 106, 27, 107, 14, 127, 59, 120, 18, 17, 134, 21, 11, 150, 22, 71, 180, 10, 57, 84, 141, 111, 82, 156, 104, 157, 51, 144, 112, 20, 40, 45, 77, 163, 48, 75, 81, 36, 152, 89, 109, 9, 138, 181, 44, 100, 159, 149, 124, 34, 76]', '{\"0\": 0, \"99\": 2}', 0, 0, '2025-12-11 02:55:13', '2025-12-11 02:55:13');
-INSERT INTO `exams` VALUES (18, 3, 'practice', '[127]', '{\"127\": 2}', 1, 1, '2025-12-11 02:59:59', '2025-12-11 02:59:59');
-INSERT INTO `exams` VALUES (19, 3, 'practice', '[26]', '{\"26\": 0}', 1, 1, '2025-12-11 11:09:40', '2025-12-11 11:09:40');
+INSERT INTO `exam_records` VALUES (1, 3, '[148, 97, 60, 100, 94, 81, 25, 107, 53, 9, 150, 14, 56, 32, 134, 1, 181, 49, 160, 28, 132, 72, 50, 174, 115, 84, 161, 90, 80, 43, 17, 175, 96, 106, 145, 111, 163, 59, 78, 42, 73, 8, 4, 39, 120, 30, 34, 170, 23, 44, 87, 33, 123, 127, 65, 131, 29, 105, 41, 114, 58, 122, 102, 54, 153, 178, 31, 152, 5, 155, 109, 135, 138, 144, 51, 112, 164, 89, 166, 75, 142, 83, 125, 46, 124, 48, 104, 157, 85, 147, 69, 130, 35, 98, 99, 57, 176, 151, 113, 13]', '{\"0\": 0, \"1\": 2, \"2\": 1, \"3\": 1}', 0, 100, 0, NULL, '2026-01-11 12:54:25', '2026-01-11 12:54:25');
 
 -- ----------------------------
 -- Table structure for favorites
@@ -68,13 +104,82 @@ CREATE TABLE `favorites`  (
   INDEX `idx_created_at`(`created_at`) USING BTREE,
   CONSTRAINT `favorites_ibfk_1` FOREIGN KEY (`user_id`) REFERENCES `users` (`id`) ON DELETE CASCADE ON UPDATE RESTRICT,
   CONSTRAINT `favorites_ibfk_2` FOREIGN KEY (`question_id`) REFERENCES `questions` (`id`) ON DELETE CASCADE ON UPDATE RESTRICT
-) ENGINE = InnoDB AUTO_INCREMENT = 5 CHARACTER SET = utf8mb4 COLLATE = utf8mb4_general_ci ROW_FORMAT = Dynamic;
+) ENGINE = InnoDB AUTO_INCREMENT = 2 CHARACTER SET = utf8mb4 COLLATE = utf8mb4_general_ci ROW_FORMAT = DYNAMIC;
 
 -- ----------------------------
 -- Records of favorites
 -- ----------------------------
-INSERT INTO `favorites` VALUES (3, 2, 3, '2025-12-09 11:22:49');
-INSERT INTO `favorites` VALUES (4, 3, 8, '2025-12-09 11:52:57');
+INSERT INTO `favorites` VALUES (1, 3, 122, '2026-01-11 13:56:48');
+
+-- ----------------------------
+-- Table structure for practice_record_answers
+-- ----------------------------
+DROP TABLE IF EXISTS `practice_record_answers`;
+CREATE TABLE `practice_record_answers`  (
+  `id` int(11) NOT NULL AUTO_INCREMENT,
+  `practice_record_id` int(11) NOT NULL COMMENT '练习记录ID',
+  `question_id` int(11) NOT NULL COMMENT '题目ID',
+  `user_answer` int(11) NULL DEFAULT NULL COMMENT '用户答案',
+  `is_correct` tinyint(1) NULL DEFAULT NULL COMMENT '是否正确',
+  PRIMARY KEY (`id`) USING BTREE,
+  UNIQUE INDEX `unique_practice_question_answer`(`practice_record_id`, `question_id`) USING BTREE,
+  INDEX `idx_practice_record_id`(`practice_record_id`) USING BTREE,
+  INDEX `idx_question_id`(`question_id`) USING BTREE,
+  INDEX `idx_is_correct`(`is_correct`) USING BTREE,
+  CONSTRAINT `practice_record_answers_ibfk_1` FOREIGN KEY (`practice_record_id`) REFERENCES `practice_records` (`id`) ON DELETE CASCADE ON UPDATE RESTRICT,
+  CONSTRAINT `practice_record_answers_ibfk_2` FOREIGN KEY (`question_id`) REFERENCES `questions` (`id`) ON DELETE RESTRICT ON UPDATE RESTRICT
+) ENGINE = InnoDB AUTO_INCREMENT = 1 CHARACTER SET = utf8mb4 COLLATE = utf8mb4_general_ci COMMENT = '练习记录-答案表（用于ER图和统计分析）' ROW_FORMAT = DYNAMIC;
+
+-- ----------------------------
+-- Records of practice_record_answers
+-- ----------------------------
+
+-- ----------------------------
+-- Table structure for practice_record_questions
+-- ----------------------------
+DROP TABLE IF EXISTS `practice_record_questions`;
+CREATE TABLE `practice_record_questions`  (
+  `id` int(11) NOT NULL AUTO_INCREMENT,
+  `practice_record_id` int(11) NOT NULL COMMENT '练习记录ID',
+  `question_id` int(11) NOT NULL COMMENT '题目ID',
+  `order_index` int(11) NOT NULL DEFAULT 0 COMMENT '题目在练习中的顺序',
+  PRIMARY KEY (`id`) USING BTREE,
+  UNIQUE INDEX `unique_practice_question`(`practice_record_id`, `question_id`) USING BTREE,
+  INDEX `idx_practice_record_id`(`practice_record_id`) USING BTREE,
+  INDEX `idx_question_id`(`question_id`) USING BTREE,
+  CONSTRAINT `practice_record_questions_ibfk_1` FOREIGN KEY (`practice_record_id`) REFERENCES `practice_records` (`id`) ON DELETE CASCADE ON UPDATE RESTRICT,
+  CONSTRAINT `practice_record_questions_ibfk_2` FOREIGN KEY (`question_id`) REFERENCES `questions` (`id`) ON DELETE RESTRICT ON UPDATE RESTRICT
+) ENGINE = InnoDB AUTO_INCREMENT = 1 CHARACTER SET = utf8mb4 COLLATE = utf8mb4_general_ci COMMENT = '练习记录-题目关联表（用于ER图和统计分析）' ROW_FORMAT = DYNAMIC;
+
+-- ----------------------------
+-- Records of practice_record_questions
+-- ----------------------------
+
+-- ----------------------------
+-- Table structure for practice_records
+-- ----------------------------
+DROP TABLE IF EXISTS `practice_records`;
+CREATE TABLE `practice_records`  (
+  `id` int(11) NOT NULL AUTO_INCREMENT,
+  `user_id` int(11) NOT NULL COMMENT '用户ID',
+  `questions` json NOT NULL COMMENT '题目ID列表（JSON数组，用于快速查询）',
+  `answers` json NULL COMMENT '用户答案（JSON对象，用于快速查询）',
+  `practice_type` varchar(50) CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci NULL DEFAULT 'random' COMMENT '练习类型（random/sequential/category）',
+  `total_questions` int(11) NOT NULL DEFAULT 0 COMMENT '题目总数',
+  `correct_count` int(11) NULL DEFAULT 0 COMMENT '答对数量',
+  `wrong_count` int(11) NULL DEFAULT 0 COMMENT '答错数量',
+  `created_at` datetime NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+  `submitted_at` datetime NULL DEFAULT NULL COMMENT '提交时间',
+  PRIMARY KEY (`id`) USING BTREE,
+  INDEX `idx_user_id`(`user_id`) USING BTREE,
+  INDEX `idx_submitted_at`(`submitted_at`) USING BTREE,
+  INDEX `idx_created_at`(`created_at`) USING BTREE,
+  CONSTRAINT `practice_records_ibfk_1` FOREIGN KEY (`user_id`) REFERENCES `users` (`id`) ON DELETE CASCADE ON UPDATE RESTRICT
+) ENGINE = InnoDB AUTO_INCREMENT = 1 CHARACTER SET = utf8mb4 COLLATE = utf8mb4_general_ci COMMENT = '练习记录表' ROW_FORMAT = DYNAMIC;
+
+-- ----------------------------
+-- Records of practice_records
+-- ----------------------------
 
 -- ----------------------------
 -- Table structure for questions
@@ -95,7 +200,7 @@ CREATE TABLE `questions`  (
   INDEX `idx_type`(`type`) USING BTREE,
   INDEX `idx_difficulty`(`difficulty`) USING BTREE,
   INDEX `idx_image`(`image`(255)) USING BTREE
-) ENGINE = InnoDB AUTO_INCREMENT = 182 CHARACTER SET = utf8mb4 COLLATE = utf8mb4_general_ci ROW_FORMAT = Dynamic;
+) ENGINE = InnoDB AUTO_INCREMENT = 182 CHARACTER SET = utf8mb4 COLLATE = utf8mb4_general_ci ROW_FORMAT = DYNAMIC;
 
 -- ----------------------------
 -- Records of questions
@@ -296,7 +401,7 @@ CREATE TABLE `users`  (
   UNIQUE INDEX `email`(`email`) USING BTREE,
   INDEX `idx_username`(`username`) USING BTREE,
   INDEX `idx_email`(`email`) USING BTREE
-) ENGINE = InnoDB AUTO_INCREMENT = 5 CHARACTER SET = utf8mb4 COLLATE = utf8mb4_general_ci ROW_FORMAT = Dynamic;
+) ENGINE = InnoDB AUTO_INCREMENT = 5 CHARACTER SET = utf8mb4 COLLATE = utf8mb4_general_ci ROW_FORMAT = DYNAMIC;
 
 -- ----------------------------
 -- Records of users

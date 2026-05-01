@@ -39,10 +39,10 @@ public class DBUtil {
             
             // ========== 数据库连接配置 ==========
             String url = getProperty(props, "db.url", 
-                "jdbc:mysql://localhost:3306/exam_db?useSSL=false&serverTimezone=UTC&characterEncoding=utf8&allowPublicKeyRetrieval=true");
+                "jdbc:mariadb://localhost:3306/exam_db?useSSL=false&characterEncoding=utf8");
             String username = getProperty(props, "db.username", "root");
             String password = getProperty(props, "db.password", "123456");
-            String driver = getProperty(props, "db.driver", "com.mysql.cj.jdbc.Driver");
+            String driver = getProperty(props, "db.driver", "org.mariadb.jdbc.Driver");
             
             config.setJdbcUrl(url);
             config.setUsername(username);
@@ -72,7 +72,7 @@ public class DBUtil {
             String poolName = getProperty(props, "hikari.poolName", "ExamSystemPool");
             config.setPoolName(poolName);
             
-            // ========== MySQL 性能优化配置 ==========
+            // ========== MariaDB 性能优化配置 ==========
             config.addDataSourceProperty("cachePrepStmts", 
                 getBooleanProperty(props, "hikari.cachePrepStmts", true));
             config.addDataSourceProperty("prepStmtCacheSize", 

@@ -239,9 +239,15 @@ public class UserManagementServlet extends HttpServlet {
             // 获取用户统计信息
             Map<String, Object> stats = UserManagementDAO.getUserStats(user.getId());
             Map<String, Object> userStats = new HashMap<>();
-            userStats.put("practice", 0); // 练习题目数，可以从exam表统计
+            int practiceTotal = stats.get("practiceCount") != null ? ((Number) stats.get("practiceCount")).intValue() : 0;
+            int practiceCorrect = stats.get("practiceCorrect") != null ? ((Number) stats.get("practiceCorrect")).intValue() : 0;
+            int practiceAccuracy = 0;
+            if (practiceTotal > 0) {
+                practiceAccuracy = (int) Math.round((double) practiceCorrect / practiceTotal * 100);
+            }
+            userStats.put("practice", practiceTotal);
             userStats.put("exam", stats.get("totalExams") != null ? ((Number) stats.get("totalExams")).intValue() : 0);
-            userStats.put("accuracy", stats.get("avgScore") != null ? ((Number) stats.get("avgScore")).intValue() : 0);
+            userStats.put("accuracy", practiceAccuracy);
             userMap.put("stats", userStats);
             
             userList.add(userMap);
@@ -292,13 +298,12 @@ public class UserManagementServlet extends HttpServlet {
         result.put("practiceCount", stats.get("practiceCount") != null ? ((Number) stats.get("practiceCount")).intValue() : 0);
         result.put("examCount", stats.get("totalExams") != null ? ((Number) stats.get("totalExams")).intValue() : 0);
         
-        // 计算正确率：使用做过的正确题目数/全部已经做过的题目数
+        // 计算正确率：使用做过的正确题目数/全部题目数（practiceCount）
+        int practiceTotal = stats.get("practiceCount") != null ? ((Number) stats.get("practiceCount")).intValue() : 0;
         int practiceCorrect = stats.get("practiceCorrect") != null ? ((Number) stats.get("practiceCorrect")).intValue() : 0;
-        int practiceWrong = stats.get("practiceWrong") != null ? ((Number) stats.get("practiceWrong")).intValue() : 0;
-        int totalAnswered = practiceCorrect + practiceWrong;
         int accuracy = 0;
-        if (totalAnswered > 0) {
-            accuracy = (int) Math.round((double) practiceCorrect / totalAnswered * 100);
+        if (practiceTotal > 0) {
+            accuracy = (int) Math.round((double) practiceCorrect / practiceTotal * 100);
         }
         result.put("accuracy", accuracy);
         
